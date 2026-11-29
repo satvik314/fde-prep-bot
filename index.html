@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>AI Interview Prep</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div class="bg-grid" aria-hidden="true"></div>
+    <div class="bg-glow" aria-hidden="true"></div>
+
+    <div class="frame">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-dot"></span>
+          <span class="brand-name">PREP<span class="brand-accent">//</span>AI</span>
+          <span class="brand-sub">AI interview simulator</span>
+        </div>
+        <button class="settings-btn" id="settingsBtn" aria-label="Settings" title="Settings">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+          </svg>
+        </button>
+      </header>
+
+      <main class="layout">
+        <nav class="roles" id="roles" aria-label="Job roles"></nav>
+
+        <section class="chat" aria-label="Interview chat">
+          <div class="chat-head">
+            <div>
+              <div class="chat-kicker" id="chatKicker">ROLE 01</div>
+              <h1 class="chat-title" id="chatTitle">AI Product Manager</h1>
+            </div>
+            <div class="chat-head-actions">
+              <span class="status-pill" id="statusPill"><span class="led"></span><span id="statusText">Ready</span></span>
+              <button class="ghost-btn" id="resetBtn" title="Restart this interview">Restart</button>
+            </div>
+          </div>
+
+          <div class="messages" id="messages" aria-live="polite"></div>
+
+          <div class="starters" id="starters"></div>
+
+          <form class="composer" id="composer">
+            <button type="button" class="search-chip" id="searchChip" aria-pressed="false" title="Ground answers with Google Search">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              <span>Search</span>
+            </button>
+            <textarea id="input" rows="1" placeholder="Type your answer…" autocomplete="off"></textarea>
+            <button type="submit" class="send-btn" id="sendBtn" aria-label="Send">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+            </button>
+          </form>
+        </section>
+      </main>
+    </div>
+
+    <!-- Settings drawer -->
+    <aside class="drawer" id="drawer" aria-hidden="true">
+      <div class="drawer-inner">
+        <div class="drawer-head">
+          <h2>Settings</h2>
+          <button class="ghost-btn" id="closeDrawer" aria-label="Close settings">✕</button>
+        </div>
+
+        <label class="field">
+          <span class="field-label">Gemini API key</span>
+          <div class="key-row">
+            <input type="password" id="keyInput" placeholder="AIza…" autocomplete="off" spellcheck="false" />
+            <button type="button" class="ghost-btn" id="toggleKey">Show</button>
+          </div>
+          <span class="field-hint">Stored only in this browser (localStorage). Get one at
+            <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com</a>.</span>
+        </label>
+
+        <label class="field">
+          <span class="field-label">Model</span>
+          <input type="text" id="modelInput" spellcheck="false" />
+          <span class="field-hint">Used for every interviewer.</span>
+        </label>
+
+        <div class="field switch-field">
+          <div>
+            <span class="field-label">Google Search tool</span>
+            <span class="field-hint">Lets the interviewer look up the latest job postings, companies and trends.</span>
+          </div>
+          <button type="button" class="switch" id="searchSwitch" role="switch" aria-checked="false"><span></span></button>
+        </div>
+
+        <div class="drawer-actions">
+          <button class="primary-btn" id="saveSettings">Save</button>
+          <button class="ghost-btn danger" id="clearKey">Remove key</button>
+        </div>
+      </div>
+    </aside>
+    <div class="scrim" id="scrim"></div>
+
+    <!-- API key gate -->
+    <div class="gate" id="gate" hidden>
+      <form class="gate-card" id="gateForm">
+        <div class="gate-led"></div>
+        <h2>Plug in your Gemini key</h2>
+        <p>The interviewer runs on Gemini straight from your browser. Your key never leaves this device except to call Google's API.</p>
+        <input type="password" id="gateKey" placeholder="Paste your Gemini API key" autocomplete="off" spellcheck="false" required />
+        <button class="primary-btn" type="submit">Start prepping</button>
+        <a class="gate-link" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Get a free key from Google AI Studio →</a>
+      </form>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
