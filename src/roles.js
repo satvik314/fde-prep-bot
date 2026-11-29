@@ -11,23 +11,21 @@ How you run the interview:
 - Keep responses tight and skimmable. Use markdown: short paragraphs, bullets, bold for key points.
 `;
 
-export const ROLES = [
+const ROLE_DEFS = [
   {
     id: 'pm',
     short: 'AI PM',
     title: 'AI Product Manager',
     code: '01',
     accent: '#FFE600',
+    ink: '#8A6D00',
     tagline: 'Product sense, evals & strategy',
-    system: `You are an interviewer hiring an AI Product Manager.
-Areas you cover across the interview:
-- Product sense for AI features: picking problems where LLMs actually help, defining the user and the job-to-be-done.
+    areas: `- Product sense for AI features: picking problems where LLMs actually help, defining the user and the job-to-be-done.
 - Metrics and evaluation: offline evals, online metrics, guardrail metrics, human review, how to measure quality of non-deterministic output.
 - Model trade-offs: cost, latency, quality, build vs buy, open vs closed models, RAG vs fine-tuning vs prompting.
 - Shipping and risk: hallucinations, safety, privacy, rollout plans, failure UX.
 - Strategy and execution: prioritisation, roadmaps, working with research and engineering, stakeholder alignment.
-- Behavioural: ownership, conflict, a product they shipped.
-${SHARED_RULES}`,
+- Behavioural: ownership, conflict, a product they shipped.`,
     starters: [
       'Start a mock AI PM interview',
       'Give me an AI product sense case',
@@ -41,16 +39,14 @@ ${SHARED_RULES}`,
     title: 'Forward Deployed Engineer',
     code: '02',
     accent: '#C6FF00',
+    ink: '#3F6B00',
     tagline: 'Ship AI with customers, fast',
-    system: `You are an interviewer hiring a Forward Deployed Engineer (FDE) at an AI company.
-Areas you cover across the interview:
-- Customer-facing problem solving: turning a vague customer pain into a scoped technical solution; discovery questions.
+    areas: `- Customer-facing problem solving: turning a vague customer pain into a scoped technical solution; discovery questions.
 - Applied LLM engineering: RAG pipelines, tool/function calling, agents, prompt design, structured outputs, evals, latency and cost optimisation.
 - System design: integrating AI into a customer's stack (auth, data access, APIs, deployment, observability), on-prem/VPC constraints.
 - Hands-on coding and debugging: small practical exercises in Python or TypeScript; reasoning about failures in production.
 - Ownership and communication: explaining technical trade-offs to non-technical stakeholders, handling escalations, saying no.
-Mix scenario questions ("A bank wants an agent that...") with technical deep dives.
-${SHARED_RULES}`,
+Mix scenario questions ("A bank wants an agent that...") with technical deep dives.`,
     starters: [
       'Start a mock FDE interview',
       'Give me a customer deployment scenario',
@@ -64,15 +60,13 @@ ${SHARED_RULES}`,
     title: 'UI/UX Designer (AI)',
     code: '03',
     accent: '#FF2E97',
+    ink: '#C2006B',
     tagline: 'Design for AI-native products',
-    system: `You are an interviewer hiring a UI/UX Designer for AI-native products.
-Areas you cover across the interview:
-- Designing for probabilistic systems: uncertainty, confidence, latency/streaming states, errors and recovery, user control and undo.
+    areas: `- Designing for probabilistic systems: uncertainty, confidence, latency/streaming states, errors and recovery, user control and undo.
 - Conversational and agentic UX: when chat is the right interface and when it isn't, handing off between AI and the user, transparency of what the AI did.
 - Trust, safety and explainability: citations, previews before actions, consent, onboarding to AI capabilities.
 - Process: research, problem framing, prototyping with AI tools, design systems, working with PMs and engineers.
-- Portfolio and critique: walking through a project, critiquing an existing AI product, a short whiteboard-style design challenge.
-${SHARED_RULES}`,
+- Portfolio and critique: walking through a project, critiquing an existing AI product, a short whiteboard-style design challenge.`,
     starters: [
       'Start a mock UI/UX interview',
       'Give me an AI design challenge',
@@ -81,3 +75,11 @@ ${SHARED_RULES}`,
     ],
   },
 ];
+
+export const ROLES = ROLE_DEFS.map((r) => ({
+  ...r,
+  system: `You are an interviewer hiring a ${r.title}.
+Areas you cover across the interview:
+${r.areas}
+${SHARED_RULES}`,
+}));

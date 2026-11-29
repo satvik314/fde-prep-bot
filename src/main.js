@@ -3,9 +3,10 @@ import { GoogleGenAI } from '@google/genai';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 import { ROLES } from './roles.js';
+import { Quiz, newQuizState } from './quiz.js';
 
 const DEFAULT_MODEL = 'gemini-3.8-flash';
-const LS = { key: 'prep.apiKey', model: 'prep.model', search: 'prep.search', role: 'prep.role' };
+const LS = { key: 'prep.apiKey', model: 'prep.model', search: 'prep.search', role: 'prep.role', theme: 'prep.theme' };
 
 marked.setOptions({ breaks: true, gfm: true });
 
@@ -36,6 +37,8 @@ const els = {
   keyInput: $('keyInput'), toggleKey: $('toggleKey'), modelInput: $('modelInput'),
   searchSwitch: $('searchSwitch'), saveSettings: $('saveSettings'), clearKey: $('clearKey'),
   gate: $('gate'), gateForm: $('gateForm'), gateKey: $('gateKey'),
+  quiz: $('quiz'), themeBtn: $('themeBtn'),
+  tabs: document.querySelectorAll('.mode-tabs [data-mode]'),
 };
 
 // ---------- per-role sessions ----------
@@ -45,7 +48,7 @@ const sessions = Object.fromEntries(
     const thread = document.createElement('div');
     thread.className = 'thread';
     thread.dataset.role = r.id;
-    return [r.id, { history: [], chat: null, busy: false, thread }];
+    return [r.id, { history: [], chat: null, busy: false, thread, mode: 'chat', quiz: newQuizState() }];
   }),
 );
 Object.values(sessions).forEach((s) => els.messages.appendChild(s.thread));
@@ -92,6 +95,7 @@ function renderRoleKeys() {
     key.type = 'button';
     key.dataset.role = r.id;
     key.style.setProperty('--key', r.accent);
+    key.style.setProperty('--key-ink-light', r.ink);
     key.setAttribute('aria-pressed', String(r.id === activeId));
     key.innerHTML = `
       <span class="key-led"></span>
@@ -115,6 +119,7 @@ function applyRole() {
   const role = activeRole();
   document.body.dataset.role = role.id;
   document.documentElement.style.setProperty('--accent', role.accent);
+  document.documentElement.style.setProperty('--role-ink', role.ink);
   els.roles.querySelectorAll('.role-key').forEach((k) => {
     k.setAttribute('aria-pressed', String(k.dataset.role === role.id));
   });
@@ -128,9 +133,76 @@ function applyRole() {
   renderStarters();
   ensureWelcome();
   syncBusy();
-  scrollToBottom(true);
-  els.input.focus({ preventScroll: true });
+  applyMode();
 }
+
+// ---------- interview / quiz mode ----------
+function setMode(mode) {
+  sessions[activeId].mode = mode;
+  applyMode();
+}
+
+function applyMode() {
+  const mode = sessions[activeId].mode;
+  const quizOn = mode === 'quiz';
+  els.tabs.forEach((t) => t.setAttribute('aria-selected', String(t.dataset.mode === mode)));
+  els.messages.hidden = quizOn;
+  els.composer.hidden = quizOn;
+  els.resetBtn.hidden = quizOn;
+  els.quiz.hidden = !quizOn;
+  if (quizOn) {
+    els.starters.hidden = true;
+    quiz.render();
+    els.quiz.scrollTop = 0;
+  } else {
+    renderStarters();
+    scrollToBottom(true);
+    els.input.focus({ preventScroll: true });
+  }
+}
+
+els.tabs.forEach((t) => t.addEventListener('click', () => setMode(t.dataset.mode)));
+
+const quiz = new Quiz({
+  root: els.quiz,
+  getClient: () => getClient(),
+  getModel: () => settings.model || DEFAULT_MODEL,
+  getRole: () => activeRole(),
+  getState: () => sessions[activeId].quiz,
+  renderMd: (t) => renderMd(t),
+  escapeHtml: (t) => escapeHtml(String(t ?? '')),
+  friendlyError: (e) => friendlyError(e).replace(/[*`]/g, '').replace(/⚙ /g, ''),
+  needKey: () => openGate(),
+  onExit: () => setMode('chat'),
+  onPractice: (text) => { setMode('chat'); send(text); },
+  scrollTop: () => { els.quiz.scrollTop = 0; },
+  getScroll: () => els.quiz.scrollTop,
+  setScroll: (y) => { els.quiz.scrollTop = y; },
+});
+
+document.addEventListener('keydown', (e) => {
+  if (sessions[activeId].mode !== 'quiz' || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (!els.gate.hidden || els.drawer.classList.contains('open')) return;
+  if (e.target.closest?.('input, textarea, [contenteditable]')) return;
+  quiz.handleKey(e);
+});
+
+// ---------- light / dark theme ----------
+function systemTheme() {
+  return window.matchMedia?.('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+}
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  els.themeBtn.setAttribute('aria-label', theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode');
+  els.themeBtn.title = els.themeBtn.getAttribute('aria-label');
+}
+els.themeBtn.addEventListener('click', () => {
+  const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+  store.set(LS.theme, next);
+  clack(0.4);
+  applyTheme(next);
+});
+applyTheme(store.get(LS.theme) || systemTheme());
 
 // ---------- mechanical click (tiny WebAudio thunk) ----------
 let audioCtx;
@@ -165,14 +237,16 @@ function ensureWelcome() {
       <li>Type <code>hint</code> for a nudge</li>
       <li>Type <code>model answer</code> to see a strong answer</li>
       <li>Type <code>end interview</code> for your scorecard</li>
-    </ul>`;
+    </ul>
+    <button type="button" class="welcome-quiz">Or take a quick quiz on ${role.short} →</button>`;
+  el.querySelector('.welcome-quiz').addEventListener('click', () => setMode('quiz'));
   s.thread.appendChild(el);
 }
 
 function renderStarters() {
   const role = activeRole();
   const s = sessions[activeId];
-  const show = !s.history.length;
+  const show = !s.history.length && s.mode !== 'quiz';
   els.starters.hidden = !show;
   els.starters.innerHTML = '';
   if (!show) return;
