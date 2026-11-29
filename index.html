@@ -31,6 +31,9 @@
           <span class="brand-sub">AI interview simulator</span>
         </div>
         <div class="top-actions">
+        <button class="round-btn account-btn" id="accountBtn" aria-label="Sign in" title="Sign in" hidden>
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+        </button>
         <button class="round-btn theme-btn" id="themeBtn" aria-label="Toggle light mode">
           <svg class="i-sun" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
           <svg class="i-moon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
@@ -90,6 +93,28 @@
           <button class="ghost-btn" id="closeDrawer" aria-label="Close settings">✕</button>
         </div>
 
+        <section class="field account" id="account" hidden>
+          <span class="field-label">Account</span>
+          <div id="accountOut">
+            <span class="field-hint">Sign in to save your interviews and quiz results, and pick up on any device. No password: we email you a link.</span>
+            <form class="key-row account-form" id="loginForm">
+              <input type="email" id="loginEmail" placeholder="you@company.com" autocomplete="email" required />
+              <button type="submit" class="ghost-btn">Send link</button>
+            </form>
+            <span class="field-hint" id="loginMsg" role="status"></span>
+          </div>
+          <div id="accountIn" hidden>
+            <div class="account-row">
+              <span class="avatar" id="avatar"></span>
+              <div class="account-id">
+                <div id="accountEmail"></div>
+                <span class="field-hint">Chats and quiz results sync to your account.</span>
+              </div>
+              <button type="button" class="ghost-btn" id="signOutBtn">Sign out</button>
+            </div>
+          </div>
+        </section>
+
         <label class="field">
           <span class="field-label">Gemini API key</span>
           <div class="key-row">
@@ -133,6 +158,8 @@
         <a class="gate-link" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Get a free key from Google AI Studio →</a>
       </form>
     </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
     <script type="module" src="/src/main.js"></script>
   </body>

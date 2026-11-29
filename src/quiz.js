@@ -48,6 +48,10 @@ export function newQuizState(prev) {
     analysisState: 'idle', // idle | streaming | done | error
     error: '',
     runId: 0,
+    attemptId: null,      // set once saved to the backend
+    attemptSave: null,    // pending save promise
+    savedAt: null,        // set when viewing an attempt loaded from history
+    history: null,        // recent attempts list (setup screen), null = not loaded
   };
 }
 
@@ -122,9 +126,71 @@ export class Quiz {
         </label>
         <div class="quiz-actions">
           <button type="button" class="primary-btn" data-act="start">Start quiz →</button>
-          ${last ? `<span class="quiz-last">Last attempt: <b>${last.score}/${last.total}</b> · ${esc(last.difficulty)} · ${new Date(last.at).toLocaleDateString()}</span>` : ''}
+          ${last && !this.ctx.backend.signedIn() ? `<span class="quiz-last">Last attempt: <b>${last.score}/${last.total}</b> · ${esc(last.difficulty)} · ${new Date(last.at).toLocaleDateString()}</span>` : ''}
         </div>
-      </div>`;
+      </div>
+      ${this.viewHistory()}`;
+  }
+
+  viewHistory() {
+    const be = this.ctx.backend;
+    if (!be.enabled) return '';
+    if (!be.signedIn()) {
+      return `<div class="quiz-card quiz-history muted-card">
+        <span>Sign in to save every attempt and its AI analysis to your account.</span>
+        <button type="button" class="ghost-btn" data-act="signin">Sign in</button></div>`;
+    }
+    const h = this.st.history;
+    const spinner = `<div class="quiz-card quiz-history"><h3 class="card-h">Your attempts</h3><span class="typing"><i></i><i></i><i></i></span></div>`;
+    if (h?.loading) return spinner;
+    if (h == null) { this.loadHistory(); return `<div class="quiz-card quiz-history"><h3 class="card-h">Your attempts</h3><span class="typing"><i></i><i></i><i></i></span></div>`; }
+    if (h.error) return `<div class="quiz-card quiz-history"><h3 class="card-h">Your attempts</h3><div class="quiz-error">${this.ctx.escapeHtml(h.error)}</div></div>`;
+    if (!h.length) return `<div class="quiz-card quiz-history"><h3 class="card-h">Your attempts</h3><p class="quiz-lede">No attempts yet. Your results will appear here.</p></div>`;
+    return `<div class="quiz-card quiz-history"><h3 class="card-h">Your attempts</h3>
+      <div class="attempts">${h.map((a) => {
+        const p = Math.round((a.score / a.total) * 100);
+        return `<button type="button" class="attempt" data-attempt="${a.id}">
+          <span class="attempt-score ${p < 50 ? 'low' : p < 80 ? 'mid' : 'high'}">${p}%</span>
+          <span class="attempt-meta"><b>${a.score}/${a.total}</b> · ${this.ctx.escapeHtml(a.difficulty)}</span>
+          <span class="attempt-date">${new Date(a.created_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</span>
+          <span class="attempt-go">View →</span>
+        </button>`;
+      }).join('')}</div></div>`;
+  }
+
+  async loadHistory() {
+    const { st, role } = this;
+    st.history = { loading: true };
+    try {
+      const rows = await this.ctx.backend.listAttempts(role.id);
+      st.history = rows;
+    } catch (e) {
+      st.history = { error: `Couldn't load attempts: ${e.message}` };
+    }
+    if (this.isActive(role.id) && st.phase === 'setup') this.render();
+  }
+
+  async openAttempt(id) {
+    const { st, role } = this;
+    try {
+      const a = await this.ctx.backend.getAttempt(id);
+      Object.assign(st, newQuizState(st), {
+        phase: 'results',
+        difficulty: a.difficulty,
+        focus: a.focus || '',
+        questions: a.questions,
+        answers: a.answers,
+        times: [a.duration_ms || 0],
+        analysis: a.analysis || '',
+        analysisState: a.analysis ? 'done' : 'idle',
+        attemptId: a.id,
+        savedAt: a.created_at,
+        history: st.history,
+      });
+      if (this.isActive(role.id)) { this.render(); this.ctx.scrollTop?.(); }
+    } catch (e) {
+      this.ctx.backend.onError("Couldn't open that attempt", e);
+    }
   }
 
   viewLoading() {
@@ -177,7 +243,9 @@ export class Quiz {
     const md = this.ctx.renderMd;
     const r = this.results();
     const topics = Object.entries(r.byTopic).sort((a, b) => a[1].correct / a[1].total - b[1].correct / b[1].total);
-    const analysisBody = st.analysisState === 'error'
+    const analysisBody = st.analysisState === 'idle'
+      ? '<p class="quiz-lede">No analysis was saved for this attempt.</p><button type="button" class="ghost-btn" data-act="analyse">Run AI analysis</button>'
+      : st.analysisState === 'error'
       ? `<div class="quiz-error">${esc(st.error)}</div><button type="button" class="ghost-btn" data-act="analyse">Retry analysis</button>`
       : st.analysis ? md(st.analysis) : '<span class="typing"><i></i><i></i><i></i></span>';
     return `
@@ -185,9 +253,9 @@ export class Quiz {
         <div class="quiz-card score-card">
           <div class="ring" style="--p:${r.pct}"><span>${r.pct}<small>%</small></span></div>
           <div class="score-meta">
-            <div class="quiz-kicker">QUIZ COMPLETE · ${esc(this.role.title.toUpperCase())}</div>
+            <div class="quiz-kicker">${st.savedAt ? `SAVED ATTEMPT · ${esc(new Date(st.savedAt).toLocaleDateString())}` : 'QUIZ COMPLETE'} · ${esc(this.role.title.toUpperCase())}</div>
             <h2>${r.correct} / ${r.total} correct</h2>
-            <p>${st.difficulty} · ${fmtTime(r.totalTime)} total · ${r.skipped ? `${r.skipped} skipped` : 'none skipped'}</p>
+            <p>${st.difficulty} · ${fmtTime(r.totalTime)} total · ${r.skipped ? `${r.skipped} skipped` : 'none skipped'}${this.saveNote()}</p>
             <div class="quiz-actions">
               <button type="button" class="primary-btn" data-act="practice" ${r.weak.length ? '' : 'disabled'}>Practice weak areas in interview</button>
               <button type="button" class="ghost-btn" data-act="again">New quiz</button>
@@ -240,6 +308,15 @@ export class Quiz {
       </div>`;
   }
 
+  saveNote() {
+    const { st } = this;
+    const be = this.ctx.backend;
+    if (!be.enabled || st.savedAt) return '';
+    if (st.attemptId) return ' · <span class="saved-ok">✓ saved to your account</span>';
+    if (st.attemptSave) return ' · saving…';
+    return be.signedIn() ? '' : ' · <button type="button" class="link-btn" data-act="signin">sign in to save results</button>';
+  }
+
   // ---------- events ----------
   bind() {
     const { st } = this;
@@ -250,6 +327,7 @@ export class Quiz {
     focus?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); this.start(); } });
     this.root.querySelectorAll('[data-opt]').forEach((b) => b.addEventListener('click', () => this.choose(+b.dataset.opt)));
     this.root.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', () => this.act(b.dataset.act)));
+    this.root.querySelectorAll('[data-attempt]').forEach((b) => b.addEventListener('click', () => this.openAttempt(b.dataset.attempt)));
   }
 
   act(name) {
@@ -264,6 +342,7 @@ export class Quiz {
       case 'prev': return this.go(st.idx - 1);
       case 'next': return st.idx === st.questions.length - 1 ? this.finish() : this.go(st.idx + 1);
       case 'again': Object.assign(st, newQuizState(st)); return this.render();
+      case 'signin': return this.ctx.backend.signIn();
       case 'exit': return this.ctx.onExit();
       case 'analyse': return this.analyse();
       case 'practice': {
@@ -383,11 +462,33 @@ Rules:
     if (this.isActive(role.id)) this.render();
   }
 
+  async persistAnalysis(st) {
+    const id = st.attemptId ?? (st.attemptSave ? await st.attemptSave : null);
+    if (!id || !st.analysis) return;
+    try { await this.ctx.backend.saveAnalysis(id, st.analysis); } catch (e) { this.ctx.backend.onError("Couldn't save the analysis", e); }
+  }
+
   finish() {
     const { st, role } = this;
     this.stamp();
     const r = this.results();
     store.set(lastKey(role.id), { score: r.correct, total: r.total, difficulty: st.difficulty, at: Date.now() });
+    st.history = null; // refresh the list next time setup is shown
+    if (this.ctx.backend.signedIn()) {
+      const runId = st.runId;
+      st.attemptSave = this.ctx.backend.saveAttempt({
+        roleId: role.id, difficulty: st.difficulty, focus: st.focus.trim(),
+        score: r.correct, total: r.total, durationMs: r.totalTime,
+        questions: st.questions, answers: st.answers,
+      }).then((id) => {
+        if (runId !== st.runId) return null;
+        st.attemptId = id;
+        const note = this.isActive(role.id) && this.root.querySelector('.score-meta p');
+        if (note && st.analysisState !== 'streaming') this.render();
+        return id;
+      }).catch((e) => { this.ctx.backend.onError("Couldn't save your attempt", e); return null; })
+        .finally(() => { st.attemptSave = null; });
+    }
     st.phase = 'results';
     this.render();
     this.ctx.scrollTop?.();
@@ -450,6 +551,7 @@ Be specific to their actual answers, direct and encouraging. Don't restate every
         if (el) el.innerHTML = this.ctx.renderMd(st.analysis);
       }
       st.analysisState = 'done';
+      this.persistAnalysis(st);
     } catch (err) {
       console.error(err);
       st.analysisState = 'error';

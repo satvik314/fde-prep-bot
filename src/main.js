@@ -4,6 +4,7 @@ import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 import { ROLES } from './roles.js';
 import { Quiz, newQuizState } from './quiz.js';
+import * as backend from './backend.js';
 
 const DEFAULT_MODEL = 'gemini-3.8-flash';
 const LS = { key: 'prep.apiKey', model: 'prep.model', search: 'prep.search', role: 'prep.role', theme: 'prep.theme' };
@@ -37,7 +38,10 @@ const els = {
   keyInput: $('keyInput'), toggleKey: $('toggleKey'), modelInput: $('modelInput'),
   searchSwitch: $('searchSwitch'), saveSettings: $('saveSettings'), clearKey: $('clearKey'),
   gate: $('gate'), gateForm: $('gateForm'), gateKey: $('gateKey'),
-  quiz: $('quiz'), themeBtn: $('themeBtn'),
+  quiz: $('quiz'), themeBtn: $('themeBtn'), toast: $('toast'),
+  accountBtn: $('accountBtn'), account: $('account'), accountOut: $('accountOut'), accountIn: $('accountIn'),
+  loginForm: $('loginForm'), loginEmail: $('loginEmail'), loginMsg: $('loginMsg'),
+  accountEmail: $('accountEmail'), avatar: $('avatar'), signOutBtn: $('signOutBtn'),
   tabs: document.querySelectorAll('.mode-tabs [data-mode]'),
 };
 
@@ -76,7 +80,7 @@ function buildChat(role, session) {
     model: settings.model || DEFAULT_MODEL,
     config,
     history: session.history
-      .filter((m) => !m.error && m.text)
+      .filter((m) => m.text)
       .map((m) => ({ role: m.role, parts: [{ text: m.text }] })),
   });
 }
@@ -178,6 +182,16 @@ const quiz = new Quiz({
   scrollTop: () => { els.quiz.scrollTop = 0; },
   getScroll: () => els.quiz.scrollTop,
   setScroll: (y) => { els.quiz.scrollTop = y; },
+  backend: {
+    enabled: backend.backendEnabled,
+    signedIn: () => Boolean(backend.getUser()),
+    signIn: () => openDrawer('account'),
+    saveAttempt: (a) => backend.saveAttempt(a),
+    saveAnalysis: (id, text) => backend.saveAnalysis(id, text),
+    listAttempts: (roleId) => backend.listAttempts(roleId),
+    getAttempt: (id) => backend.getAttempt(id),
+    onError: (msg, e) => toast(`${msg}: ${e.message}`, true),
+  },
 });
 
 document.addEventListener('keydown', (e) => {
@@ -347,8 +361,11 @@ async function send(raw) {
     }
     if (!full) full = '_(No response — try rephrasing.)_';
     bubble.innerHTML = renderMd(full);
-    renderSources(row, [...sources.values()], [...queries]);
-    s.history.push({ role: 'model', text: full });
+    const src = { links: [...sources.values()].map(({ uri, title }) => ({ uri, title })), queries: [...queries] };
+    renderSources(row, src.links, src.queries);
+    const reply = { role: 'model', text: full, sources: src.links.length || src.queries.length ? src : undefined };
+    s.history.push(reply);
+    persistChat(role.id, s.history.slice(-2));
   } catch (err) {
     console.error(err);
     row.classList.add('error');
@@ -403,7 +420,57 @@ els.resetBtn.addEventListener('click', () => {
   s.thread.innerHTML = '';
   ensureWelcome();
   renderStarters();
+  saveGuest(activeId);
+  if (backend.getUser()) backend.clearChat(activeId).catch((e) => toast(`Couldn't clear saved chat: ${e.message}`, true));
 });
+
+// ---------- persistence (Supabase, when signed in) ----------
+// Guests: chats live in this browser only (so they survive the magic-link redirect
+// and get uploaded on first sign-in). Signed in: chats live in Supabase.
+const guestKey = (rid) => `prep.guest.${rid}`;
+function saveGuest(rid) {
+  if (backend.getUser()) return;
+  const h = sessions[rid].history;
+  h.length ? store.set(guestKey(rid), JSON.stringify(h.slice(-200))) : store.del(guestKey(rid));
+}
+function loadGuest() {
+  for (const rid of Object.keys(sessions)) {
+    try {
+      const h = JSON.parse(store.get(guestKey(rid)) || '[]');
+      if (Array.isArray(h) && h.length) { sessions[rid].history = h; renderThread(rid); }
+    } catch {}
+  }
+}
+const clearGuest = () => Object.keys(sessions).forEach((rid) => store.del(guestKey(rid)));
+
+function persistChat(roleId, messages) {
+  if (!backend.getUser()) { saveGuest(roleId); return; }
+  backend.saveMessages(roleId, messages).catch((e) => toast(`Couldn't save chat: ${e.message}`, true));
+}
+
+/** Rebuild a role's thread DOM from its history (used after loading from the backend). */
+function renderThread(roleId) {
+  const s = sessions[roleId];
+  s.thread.innerHTML = '';
+  s.chat = null;
+  for (const m of s.history) {
+    if (m.role === 'user') addBubble(s, 'user', escapeHtml(m.text).replace(/\n/g, '<br>'));
+    else {
+      const row = addBubble(s, 'model', renderMd(m.text));
+      if (m.sources) renderSources(row, m.sources.links, m.sources.queries);
+    }
+  }
+  if (roleId === activeId) { ensureWelcome(); renderStarters(); scrollToBottom(true); }
+}
+
+let toastTimer;
+function toast(msg, isError = false) {
+  els.toast.textContent = msg;
+  els.toast.classList.toggle('error', isError);
+  els.toast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => els.toast.classList.remove('show'), isError ? 6000 : 3000);
+}
 
 // ---------- search toggle ----------
 function setSearch(on) {
@@ -420,21 +487,21 @@ els.searchSwitch.addEventListener('click', () => {
 });
 
 // ---------- settings drawer ----------
-function openDrawer() {
+function openDrawer(focus) {
   els.keyInput.value = settings.apiKey;
   els.modelInput.value = settings.model;
   els.searchSwitch.setAttribute('aria-checked', String(settings.search));
   els.drawer.classList.add('open');
   els.drawer.setAttribute('aria-hidden', 'false');
   els.scrim.classList.add('show');
-  setTimeout(() => els.keyInput.focus(), 50);
+  setTimeout(() => (focus === 'account' && !backend.getUser() ? els.loginEmail : els.keyInput).focus(), 50);
 }
 function closeDrawer() {
   els.drawer.classList.remove('open');
   els.drawer.setAttribute('aria-hidden', 'true');
   els.scrim.classList.remove('show');
 }
-els.settingsBtn.addEventListener('click', openDrawer);
+els.settingsBtn.addEventListener('click', () => openDrawer());
 els.closeDrawer.addEventListener('click', closeDrawer);
 els.scrim.addEventListener('click', closeDrawer);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDrawer(); });
@@ -468,6 +535,83 @@ els.clearKey.addEventListener('click', () => {
   openGate();
 });
 
+// ---------- account (Supabase auth) ----------
+function renderAccount(user) {
+  els.accountOut.hidden = Boolean(user);
+  els.accountIn.hidden = !user;
+  els.accountBtn.classList.toggle('signed-in', Boolean(user));
+  const label = user ? `Account: ${user.email}` : 'Sign in';
+  els.accountBtn.setAttribute('aria-label', label);
+  els.accountBtn.title = label;
+  if (user) {
+    els.accountEmail.textContent = user.email;
+    els.avatar.textContent = els.accountBtn.dataset.initial = (user.email || '?')[0].toUpperCase();
+  }
+}
+
+let prevUserId = null;
+async function onUserChanged(user) {
+  renderAccount(user);
+  const wasSignedIn = Boolean(prevUserId);
+  prevUserId = user?.id ?? null;
+  if (!user) {
+    if (!wasSignedIn) return; // first load as a guest: keep the browser-saved chats
+    // signed out: drop the previous user's data from the screen
+    toast('Signed out');
+    Object.keys(sessions).forEach((rid) => {
+      const s = sessions[rid];
+      s.history = [];
+      s.quiz = newQuizState(s.quiz);
+      renderThread(rid);
+    });
+    applyMode();
+    return;
+  }
+  els.loginMsg.textContent = '';
+  closeDrawer();
+  Object.values(sessions).forEach((s) => { s.quiz.history = null; });
+  applyMode();
+  try {
+    await Promise.all(Object.keys(sessions).map(async (rid) => {
+      const s = sessions[rid];
+      const remote = await backend.loadChat(rid);
+      if (!remote.length && s.history.length) {
+        // first sign-in: keep the guest conversation by uploading it to the account
+        await backend.saveMessages(rid, s.history);
+        return;
+      }
+      // the account already has a conversation for this role: it wins over the guest one
+      if (s.busy) return;
+      s.history = remote;
+      renderThread(rid);
+    }));
+    clearGuest();
+    applyMode();
+    toast(`Signed in as ${user.email} · history synced`);
+  } catch (e) {
+    toast(`Couldn't load your history: ${e.message}`, true);
+  }
+}
+
+els.loginForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const email = els.loginEmail.value.trim();
+  if (!email) return;
+  const btn = els.loginForm.querySelector('button');
+  btn.disabled = true;
+  els.loginMsg.textContent = 'Sending…';
+  try {
+    await backend.sendMagicLink(email);
+    els.loginMsg.textContent = `Check ${email} for a sign-in link.`;
+  } catch (err) {
+    els.loginMsg.textContent = err.message;
+  } finally {
+    btn.disabled = false;
+  }
+});
+els.signOutBtn.addEventListener('click', () => backend.signOut().catch((e) => toast(e.message, true)));
+els.accountBtn.addEventListener('click', () => openDrawer('account'));
+
 // ---------- api key gate ----------
 function openGate() { els.gate.hidden = false; setTimeout(() => els.gateKey.focus(), 50); }
 els.gateForm.addEventListener('submit', (e) => {
@@ -487,3 +631,8 @@ els.searchChip.setAttribute('aria-pressed', String(settings.search));
 renderRoleKeys();
 applyRole();
 if (!settings.apiKey) openGate();
+loadGuest();
+applyMode();
+els.account.hidden = !backend.backendEnabled;
+els.accountBtn.hidden = !backend.backendEnabled;
+backend.watchAuth(onUserChanged);
